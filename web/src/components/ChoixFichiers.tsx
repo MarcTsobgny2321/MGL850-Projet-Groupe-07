@@ -8,7 +8,13 @@ export interface Fichiers {
   recu: File | null;
 }
 
-export function ChoixFichiers({ valeur, onChange }: { valeur: Fichiers; onChange: (f: Fichiers) => void }) {
+export function ChoixFichiers({
+  valeur,
+  onChange,
+}: {
+  valeur: Fichiers;
+  onChange: (f: Fichiers) => void;
+}) {
   return (
     <Group grow align="flex-start">
       <FileInput
@@ -35,7 +41,9 @@ export function ChoixFichiers({ valeur, onChange }: { valeur: Fichiers; onChange
 }
 
 // Le PDF est lu ici, dans le navigateur : il n'est envoyé nulle part
-export async function lireFichiers(f: Fichiers): Promise<{ octets: Uint8Array; recu: Recu }> {
+export async function lireFichiers(
+  f: Fichiers,
+): Promise<{ octets: Uint8Array; recu: Recu }> {
   if (!f.pdf || !f.recu) throw new Error("Choisir le PDF et son reçu.");
   const octets = new Uint8Array(await f.pdf.arrayBuffer());
   try {
