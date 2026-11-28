@@ -58,6 +58,29 @@ export interface Infos {
   heureChaine: number;
 }
 
+// Un compte de test vu par ProofAnchor : ses rôles sur le contrat et son état d'émetteur
+export interface CompteRegistre extends Compte {
+  admin: boolean;
+  scelleur: boolean;
+  ajoute?: number; // date d'ajout comme émetteur (secondes), absente s'il n'a jamais été ajouté
+  retire?: number; // date de retrait, absente s'il est encore actif
+  reconnuMaintenant: boolean;
+}
+
+export interface LotScelle {
+  numero: number;
+  racine: string;
+  dateScellement: number;
+  nbDocuments?: number; // absent si le fichier public du lot manque
+  enVigueur: boolean; // le dernier lot scellé
+}
+
+export interface EtatRegistre {
+  comptes: CompteRegistre[];
+  lots: LotScelle[]; // du plus récent au plus ancien
+  heureChaine: number;
+}
+
 export interface Plateforme {
   infos(): Promise<Infos>;
   comptes(): Promise<Compte[]>;
@@ -65,6 +88,13 @@ export interface Plateforme {
   listerDossiers(): Promise<Dossier[]>;
   lireDossier(id: number): Promise<Dossier>;
   pour(compte: Compte): ActionsDossier; // actions signées par ce compte
+  registre(): Promise<EtatRegistre>;
+  administrer(compte: Compte): ActionsRegistre; // actions sur le registre, signées par ce compte
+}
+
+export interface ActionsRegistre {
+  ajouterEmetteur(adresse: string): Promise<void>;
+  retirerEmetteur(adresse: string): Promise<void>;
 }
 
 export interface ActionsDossier {

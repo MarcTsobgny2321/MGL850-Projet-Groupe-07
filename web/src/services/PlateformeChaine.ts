@@ -10,9 +10,13 @@ import { INDICES, Role } from "../../../scripts/roles";
 import { ETATS, numeroAttendu } from "../../../scripts/workflow";
 import {
   ActionsDossier,
+  ActionsRegistre,
   Compte,
+  CompteRegistre,
   Dossier,
   EtatDossier,
+  EtatRegistre,
+  LotScelle,
   Etape,
   Infos,
   Plateforme,
@@ -41,6 +45,10 @@ const lireLot = (n: number) => lireJsonPublic<FichierLot>(`/donnees/lots/lot-${n
 
 // Traduit une erreur ethers : le message du require devient un RefusContrat
 function traduire(e: unknown): Error {
+  // Erreur personnalisée (ex. AccessControlUnauthorizedAccount d'onlyRole) : on garde son nom,
+  // car reason contient alors sa signature complète. Un require donne le nom « Error »
+  const nom = (e as { revert?: { name?: string } }).revert?.name;
+  if (nom && nom !== "Error") return new RefusContrat(nom);
   const raison = (e as { reason?: string }).reason;
   if (raison) return new RefusContrat(raison);
   return e instanceof Error ? e : new Error(String(e));
@@ -221,6 +229,75 @@ export class PlateformeChaine implements Plateforme {
     const dossiers: Dossier[] = [];
     for (let id = 1; id <= nb; id++) dossiers.push(await this.lireDossier(id));
     return dossiers;
+  }
+
+  async registre(): Promise<EtatRegistre> {
+    const { ancre } = await this.contrats();
+    const maintenant = await this.heureChaine();
+    const [roleAdmin, roleScelleur, dernier] = await Promise.all([ancre.DEFAULT_ADMIN_ROLE(), ancre.SCELLEUR(), ancre.dernierLot()]);
+
+    const comptes = await Promise.all(
+      (Object.entries(INDICES) as [Role, number][]).map(async ([role, i]): Promise<CompteRegistre> => {
+        const adresse = (await this.fournisseur.getSigner(i)).address;
+        const [admin, scelleur, e, reconnuMaintenant] = await Promise.all([
+          ancre.hasRole(roleAdmin, adresse),
+          ancre.hasRole(roleScelleur, adresse),
+          ancre.emetteurs(adresse),
+          ancre.estReconnuA(adresse, maintenant),
+        ]);
+        return {
+          role,
+          adresse,
+          admin,
+          scelleur,
+          ajoute: Number(e.ajoute) || undefined,
+          retire: Number(e.retire) || undefined,
+          reconnuMaintenant,
+        };
+      }),
+    );
+
+    const nb = Number(dernier);
+    const lots = await Promise.all(
+      Array.from({ length: nb }, (_, k) => nb - k).map(async (numero): Promise<LotScelle> => {
+        const [lot, fichier] = await Promise.all([ancre.lots(numero), lireLot(numero)]);
+        return {
+          numero,
+          racine: lot.racine,
+          dateScellement: Number(lot.dateScellement),
+          nbDocuments: fichier?.documents.length,
+          enVigueur: numero === nb,
+        };
+      }),
+    );
+
+    return { comptes, lots, heureChaine: maintenant };
+  }
+
+  // Le contrat vérifie que ce compte a le rôle d'administrateur (onlyRole)
+  administrer(compte: Compte): ActionsRegistre {
+    const ancreSignee = async () => {
+      const { ancre } = await this.contrats();
+      return ancre.connect(await this.fournisseur.getSigner(compte.adresse));
+    };
+    return {
+      ajouterEmetteur: async (adresse) => {
+        const ancre = await ancreSignee();
+        try {
+          await (await ancre.ajouterEmetteur(adresse)).wait();
+        } catch (e) {
+          throw traduire(e);
+        }
+      },
+      retirerEmetteur: async (adresse) => {
+        const ancre = await ancreSignee();
+        try {
+          await (await ancre.retirerEmetteur(adresse)).wait();
+        } catch (e) {
+          throw traduire(e);
+        }
+      },
+    };
   }
 
   // Les transactions sont signées par la chaîne Hardhat pour ce compte de test (ADR 0004)
