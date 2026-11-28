@@ -10,6 +10,11 @@ const PHRASES: Record<string, string> = {
   "Document non valide": "La chaîne n'a pas reconnu ce document comme valide aujourd'hui (modifié, annulé, expiré ou pas encore scellé).",
   "Seul le notaire ferme": "Seul le notaire peut fermer le dossier.",
   "Document non attendu": "Ce dossier n'attend pas ce document.",
+  "Adresse vide": "Choisir l'adresse de l'émetteur.",
+  "Deja ajoute": "Cette adresse a déjà été émetteur. Après un retrait, l'émetteur utilise une nouvelle clé.",
+  "Emetteur inconnu": "Cette adresse n'a jamais été ajoutée comme émetteur.",
+  "Deja retire": "Cet émetteur a déjà été retiré.",
+  AccessControlUnauthorizedAccount: "Seul l'administrateur du registre peut faire cette action.",
 };
 
 export function phraseRefus(message: string): string {

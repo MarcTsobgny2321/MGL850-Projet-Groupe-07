@@ -47,6 +47,21 @@ npm run sceller
 - [ ] **A1.** Vérifier le rapport, date vide. Attendu : « Non valide », annulé par son émetteur.
 - [ ] **A2.** Le vérifier avec une date le jour de l'étape 6, une heure plus tard. Attendu : « Valide ». La réponse pour une date passée ne change pas.
 
+## Registre des émetteurs (D4)
+
+À faire après l'étape 6 (avant ou après l'annulation). Page Registre.
+
+- [ ] **G1.** Attendu : inspecteur et syndicat « Reconnu depuis… », admin « Administrateur », scelleur « Scelleur », dernier lot « En vigueur ».
+- [ ] **G2.** Émetteurs actifs : « Retirer » sur l'inspecteur. Attendu : « Retiré le… ». Vérification du `rapport_inspection.pdf` avec son reçu : toujours « Valide », il a été émis avant le retrait.
+- [ ] **G3.** Ajouter l'inspecteur de nouveau : il n'est plus proposé (une adresse ne sert qu'une fois). Pour voir le refus du contrat, retirer le syndicat deux fois dans deux onglets ouverts avant le premier retrait : le second donne « Refusé par le contrat », déjà retiré.
+- [ ] **G4.** T3 :
+  ```
+  npm run emettre -- exemples/rapport_inspection.pdf inspecteur 1234567
+  npm run sceller
+  ```
+  Attendu : « Refusé … émetteur non reconnu à cette date », pas de nouveau lot.
+- [ ] **G5.** Ajouter le fraudeur comme émetteur. Attendu : « Reconnu depuis… ». La liste dépend du seul administrateur (limite connue, piste : vote des organismes).
+
 ## Remise à zéro et problèmes courants
 
 Pour recommencer : arrêter T1, relancer `npm run chaine`, puis `npm run deployer` (efface `donnees/`), et recharger la page.

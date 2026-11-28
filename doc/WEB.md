@@ -11,6 +11,7 @@ Interface des usagers : vérifier un document, suivre un dossier de vente et ém
 | Vérification | Tous, sans compte | PDF et reçu, date et cadastre facultatifs. Empreinte calculée dans le navigateur, puis `wasValidAt`. L'étape qui échoue est en rouge |
 | Dossiers | Tous ; ouverture par le courtier | Liste des dossiers et formulaire d'ouverture |
 | Détail d'un dossier | Selon le compte | Progression, accords, conformité, documents attendus, actions du compte choisi |
+| Registre | Tous ; ajout et retrait par l'admin | Comptes de test et leurs rôles sur ProofAnchor, émetteurs reconnus (ajout, retrait), lots scellés. Les actions sont signées par le compte admin, quel que soit « Je suis » |
 
 | État du dossier | Vendeur, acheteur | Notaire |
 | --- | --- | --- |
@@ -29,7 +30,7 @@ web/
     services/           Plateforme.ts (interface), PlateformeChaine.ts (ethers)
     hooks/              useLecture, useTransaction, useCompte, usePlateforme
     components/         composants d'affichage réutilisables
-    pages/              Accueil, Verification, Dossiers, DossierDetail, Chaine
+    pages/              Accueil, Verification, Emission, Dossiers, DossierDetail, Registre, Chaine
     theme/              couleurs par rôle (couleurs.ts) et nuances
     format.ts, refus.ts dates lisibles, phrases pour les refus des contrats
 ```

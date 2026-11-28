@@ -5,13 +5,14 @@ import { useCompte } from "../hooks/useCompte";
 import { usePlateforme } from "../hooks/usePlateforme";
 import { dateLisible } from "../format";
 
-export type Page = "accueil" | "verification" | "emission" | "dossiers" | "chaine";
+export type Page = "accueil" | "verification" | "emission" | "dossiers" | "registre" | "chaine";
 
 const PAGES: { id: Page; titre: string }[] = [
   { id: "accueil", titre: "Accueil" },
   { id: "verification", titre: "Vérification" },
   { id: "emission", titre: "Émission" },
   { id: "dossiers", titre: "Dossiers" },
+  { id: "registre", titre: "Registre" },
   { id: "chaine", titre: "Chaîne" },
 ];
 
