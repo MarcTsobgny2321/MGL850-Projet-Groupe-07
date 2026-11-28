@@ -23,8 +23,8 @@ export const theme = createTheme({
       styles: (theme, props) => ({
         input: props.value
           ? { borderColor: theme.colors.primaire[6], backgroundColor: theme.colors.primaire[0] }
-          : { borderStyle: "dashed", borderColor: theme.colors.neutre[4] },
-        placeholder: { color: theme.colors.neutre[6] },
+          : { borderStyle: "dashed", borderColor: theme.black },
+        placeholder: { color: theme.black },
       }),
     }),
   },
