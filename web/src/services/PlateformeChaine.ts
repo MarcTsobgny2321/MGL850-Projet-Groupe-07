@@ -8,6 +8,7 @@ import { FichierLot, Immeuble } from "../../../scripts/formats";
 import { preuveDuDocument } from "../../../scripts/preuve";
 import { INDICES, Role } from "../../../scripts/roles";
 import { ETATS, numeroAttendu } from "../../../scripts/workflow";
+import { Journal, journal } from "../../../scripts/journal";
 import {
   ActionsDossier,
   Bloc,
@@ -46,6 +47,22 @@ function traduire(e: unknown): Error {
   const raison = (e as { reason?: string }).reason;
   if (raison) return new RefusContrat(raison);
   return e instanceof Error ? e : new Error(String(e));
+}
+
+// Envoie une transaction et journalise son parcours : envoyée, puis confirmée dans un bloc ou refusée
+async function envoyerTx(log: Journal, envoi: () => Promise<ethers.ContractTransactionResponse>): Promise<ethers.ContractTransactionReceipt> {
+  try {
+    const tx = await envoi();
+    log.info(`tx ${abreger(tx.hash)} envoyée`);
+    const recu = (await tx.wait())!;
+    log.info(`tx confirmée : bloc ${recu.blockNumber}, gaz ${recu.gasUsed}`);
+    return recu;
+  } catch (e) {
+    const erreur = traduire(e);
+    if (erreur instanceof RefusContrat) log.refus(erreur.message);
+    else log.erreur(erreur.message);
+    throw erreur;
+  }
 }
 
 // Valeur d'un paramètre en texte lisible ; les tableaux et les structs sont parcourus récursivement
@@ -200,9 +217,25 @@ export class PlateformeChaine implements Plateforme {
     return Promise.all(ROLES_USAGERS.map(async (role) => ({ role, adresse: (await this.fournisseur.getSigner(INDICES[role])).address })));
   }
 
+  async verifier(pdf: Uint8Array, recu: Recu, date?: number, cadastre?: string): Promise<Verification> {
+    const log = journal("11", "VÉRIFIER");
+    log.info(`${recu.document}${cadastre ? `, cadastre ${cadastre}` : ""}`);
+    try {
+      const v = await this.evaluer(pdf, recu, date, cadastre);
+      log.info(`date : ${dateLisible(v.date)}`);
+      for (const e of v.etapes) log.info(`${e.ok ? "ok   " : "échec"} ${e.nom} : ${e.valeur}`);
+      if (v.valide) log.info("résultat : VALIDE");
+      else log.refus(`NON VALIDE, ${v.raison}`);
+      return v;
+    } catch (e) {
+      log.erreur((e as Error).message);
+      throw e;
+    }
+  }
+
   // Même logique que scripts/verifier.ts ; chaque étape est vérifiée séparément pour l'affichage,
   // mais la réponse officielle reste celle de wasValidAt
-  async verifier(pdf: Uint8Array, recu: Recu, date?: number, cadastre?: string): Promise<Verification> {
+  private async evaluer(pdf: Uint8Array, recu: Recu, date?: number, cadastre?: string): Promise<Verification> {
     const { ancre } = await this.contrats();
     const maintenant = await this.heureChaine();
     const quand = date ?? maintenant;
@@ -325,64 +358,79 @@ export class PlateformeChaine implements Plateforme {
 
     return {
       ouvrir: async (cadastre, jours) => {
+        const log = journal("1", "OUVRIR");
+        log.info(`${compte.role} : cadastre ${cadastre}, délai ${jours} j`);
+
         // Le courtier crée (ou relit) le sel de l'immeuble ; seule l'empreinte va sur la chaîne
         const r = await fetch(`/api/immeuble/${encodeURIComponent(cadastre)}`, { method: "POST" });
         const imm = (await r.json()) as Immeuble & { erreur?: string };
-        if (!r.ok) throw new Error(imm.erreur ?? "Registre de l'immeuble indisponible");
+        if (!r.ok) {
+          const message = imm.erreur ?? "Registre de l'immeuble indisponible";
+          log.erreur(message);
+          throw new Error(message);
+        }
+        log.info(`empreinte de l'immeuble : ${abreger(imm.immeuble)}`);
 
         const dateLimite = (await this.heureChaine()) + jours * JOUR;
         const flux = await fluxSigne();
-        try {
-          const tx = await flux.ouvrirDossier(await adresseDe("vendeur"), await adresseDe("acheteur"), await adresseDe("notaire"), imm.immeuble, [
+        const recu = await envoyerTx(log, async () =>
+          flux.ouvrirDossier(await adresseDe("vendeur"), await adresseDe("acheteur"), await adresseDe("notaire"), imm.immeuble, [
             { typeDocument: 1, emetteur: await adresseDe("inspecteur"), deposant: await adresseDe("acheteur"), dateLimite },
             { typeDocument: 2, emetteur: await adresseDe("syndicat"), deposant: await adresseDe("vendeur"), dateLimite },
-          ]);
-          const recu = await tx.wait();
-          // Le numéro vient de l'événement DossierOuvert de cette transaction
-          for (const log of recu!.logs) {
-            const e = flux.interface.parseLog(log);
-            if (e?.name === "DossierOuvert") return Number(e.args.id);
-          }
-          return Number(await flux.dernierDossier());
-        } catch (e) {
-          throw traduire(e);
+          ]),
+        );
+        // Le numéro vient de l'événement DossierOuvert de cette transaction
+        let id = 0;
+        for (const l of recu.logs) {
+          const e = flux.interface.parseLog(l);
+          if (e?.name === "DossierOuvert") id = Number(e.args.id);
         }
+        id ||= Number(await flux.dernierDossier());
+        log.info(`dossier ${id} ouvert, en attente de l'accord du vendeur et de l'acheteur`);
+        return id;
       },
 
       approuver: async (id) => {
+        const log = journal("2", "APPROUVER");
+        log.info(`${compte.role} : dossier ${id}`);
         const flux = await fluxSigne();
-        try {
-          await (await flux.approuver(id)).wait();
-        } catch (e) {
-          throw traduire(e);
-        }
+        await envoyerTx(log, () => flux.approuver(id));
+        log.info(`dossier ${id} : ${ETATS[Number((await flux.dossiers(id)).etat)]}`);
       },
 
       deposer: async (id, pdf, recu) => {
+        const log = journal("8", "DÉPOSER");
+        log.info(`${compte.role} : ${recu.document} dans le dossier ${id}`);
+
+        // Preuve d'inclusion cherchée dans le lot en vigueur, hors chaîne
         const { ancre } = await this.contrats();
         const r = await preuveDuDocument(ancre, empreinteOctets(recu.sel, pdf), await this.heureChaine(), lireLot);
-        if (!r.trouve) throw new Error(`Dépôt impossible : ${r.raison}.`);
+        if (!r.trouve) {
+          log.refus(r.raison);
+          throw new Error(`Dépôt impossible : ${r.raison}.`);
+        }
+        log.info(`preuve trouvée dans le lot ${r.numeroLot} (${libelleType(r.doc.typeDocument)})`);
 
         const flux = await fluxSigne();
         const numero = numeroAttendu(await flux.documentsAttendus(id), r.doc.typeDocument);
-        if (numero < 0) throw new RefusContrat("Document non attendu");
+        if (numero < 0) {
+          log.refus("Document non attendu");
+          throw new RefusContrat("Document non attendu");
+        }
 
         const { signature, ...champs } = r.doc;
-        try {
-          await (await flux.deposer(id, numero, champs, r.preuve, signature, r.numeroLot)).wait();
-        } catch (e) {
-          throw traduire(e);
-        }
+        await envoyerTx(log, () => flux.deposer(id, numero, champs, r.preuve, signature, r.numeroLot));
+        log.info(`document ${numero} déposé dans le dossier ${id}`);
       },
 
       fermer: async (id) => {
+        const log = journal("12", "FERMER");
+        log.info(`${compte.role} : dossier ${id}`);
         const flux = await fluxSigne();
-        try {
-          await (await flux.fermer(id)).wait();
-        } catch (e) {
-          throw traduire(e);
-        }
-        return ETATS[Number((await flux.dossiers(id)).etat)] as EtatDossier;
+        await envoyerTx(log, () => flux.fermer(id));
+        const etat = ETATS[Number((await flux.dossiers(id)).etat)] as EtatDossier;
+        log.info(`résultat décidé par le contrat : ${etat}`);
+        return etat;
       },
     };
   }

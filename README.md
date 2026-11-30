@@ -27,7 +27,12 @@ Prise en main par domaine : [doc/PRISE_EN_MAIN.md](doc/PRISE_EN_MAIN.md).
 
 #### Émettre et sceller des documents à partir de la page web
 
-Pour la démo web, ouvrir l'onglet **Émission**, choisir l'émetteur et téléverser le PDF. L'émission et le scellement sont automatiques; le reçu JSON est téléchargé par le navigateur.
+Pour la démo web, ouvrir l'onglet **Émission**, choisir l'émetteur, téléverser le PDF et cliquer sur « Émettre ». Le document est signé et placé en file d'attente; le reçu JSON est téléchargé par le navigateur. Le document n'est pas encore vérifiable.
+
+Le panneau « Service de scellement (simulé) » montre la file. Tous les documents en attente partent dans un seul lot, donc une seule transaction :
+
+- au clic sur « Sceller le lot maintenant »;
+- ou automatiquement, toutes les 120 secondes par défaut. Pour changer la période : `SCELLEMENT_AUTO_SECONDES=30 npm run web` (0 désactive le scellement automatique).
 
 #### Émettre et sceller des documents à partir du terminal
 
